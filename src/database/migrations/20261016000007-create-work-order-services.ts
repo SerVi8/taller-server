@@ -15,8 +15,23 @@ export const up: Migration = async ({ context: qi }) => {
       onUpdate: "CASCADE",
       onDelete: "CASCADE",
     },
-    title: { type: DataTypes.STRING(150), allowNull: true },
-    description: { type: DataTypes.TEXT, allowNull: false },
+    service_id: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+      onDelete: "SET NULL",
+      references: {
+        model: "services",
+        key: "id",
+      },
+    },
+    title: {
+      type: DataTypes.STRING(150),
+      allowNull: true,
+    },
+    description: {
+      type: DataTypes.TEXT,
+      allowNull: false,
+    },
     price: {
       type: DataTypes.DECIMAL(12, 2),
       allowNull: false,

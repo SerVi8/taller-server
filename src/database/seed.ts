@@ -3,6 +3,7 @@ import "./models/index.js";
 import { seedAdmin } from "./seeders/admin.seeder.js";
 import { seedClientsAndVehicles } from "./seeders/clients.seeder.js";
 import { seedProducts } from "./seeders/products.seeder.js";
+import { seedServices } from "./seeders/services.seeder.js";
 import { seedWorkOrders } from "./seeders/work-orders.seeder.js";
 
 const runSeeders = async (): Promise<void> => {
@@ -15,7 +16,8 @@ const runSeeders = async (): Promise<void> => {
     await sequelize.transaction(async (transaction) => {
       const { vehicles } = await seedClientsAndVehicles(transaction);
       const products = await seedProducts(transaction);
-      // await seedWorkOrders(vehicles, products, transaction);
+      const services = await seedServices(transaction);
+      await seedWorkOrders(vehicles, products, services, transaction);
     });
 
     console.log("🎉 Seeders ejecutados correctamente.");

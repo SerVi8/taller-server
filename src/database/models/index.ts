@@ -6,6 +6,7 @@ import { WorkOrder } from "./work-order.model.js";
 import { WorkOrderService } from "./work-order-service.model.js";
 import { WorkOrderItem } from "./work-order-item.model.js";
 import { StockMovement } from "./stock-movement.model.js";
+import { Service } from "./service.model.js";
 
 // Cliente → Vehículos
 Client.hasMany(Vehicle, {
@@ -47,6 +48,14 @@ WorkOrderService.belongsTo(WorkOrder, {
   foreignKey: "workOrderId",
   as: "workOrder",
 });
+
+// Service -> WorkOrdenItem
+Service.hasMany(WorkOrderService, {
+  foreignKey: "serviceId",
+  as: "usages",
+  onDelete: "SET NULL",
+});
+WorkOrderService.belongsTo(Service, { foreignKey: "serviceId", as: "service" });
 
 WorkOrder.hasMany(WorkOrderItem, {
   foreignKey: "workOrderId",
@@ -99,4 +108,5 @@ export {
   WorkOrderService,
   WorkOrderItem,
   StockMovement,
+  Service,
 };

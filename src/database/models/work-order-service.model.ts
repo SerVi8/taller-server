@@ -14,6 +14,7 @@ export class WorkOrderService extends Model<
 > {
   declare id: CreationOptional<number>;
   declare workOrderId: ForeignKey<number>;
+  declare serviceId: CreationOptional<ForeignKey<number> | null>;
   declare title: CreationOptional<string | null>;
   declare description: string;
   declare price: CreationOptional<number>;
@@ -33,6 +34,10 @@ WorkOrderService.init(
     workOrderId: {
       type: DataTypes.INTEGER,
       allowNull: false,
+    },
+    serviceId: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
     },
     title: {
       type: DataTypes.STRING(150),

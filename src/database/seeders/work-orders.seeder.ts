@@ -1,6 +1,7 @@
 import type { Transaction } from "sequelize";
 import {
   Product,
+  Service,
   StockMovement,
   Vehicle,
   WorkOrder,
@@ -220,6 +221,7 @@ const ORDERS_BLUEPRINT: SeedOrderBlueprint[] = [
 export const seedWorkOrders = async (
   vehicles: Vehicle[],
   products: Product[],
+  services: Service[],
   transaction: Transaction,
 ): Promise<WorkOrder[]> => {
   const existingCount = await WorkOrder.count({ transaction });
@@ -229,6 +231,7 @@ export const seedWorkOrders = async (
   }
 
   const productBySku = new Map(products.map((p) => [p.sku, p]));
+  const serviceByName = new Map(services.map((s) => [s.name, s]));
   const createdOrders: WorkOrder[] = [];
 
   for (const blueprint of ORDERS_BLUEPRINT) {
@@ -243,7 +246,8 @@ export const seedWorkOrders = async (
 
     const order = await WorkOrder.create(
       {
-        code: `TMP-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        // code es VARCHAR(20): el temporal debe ser corto
+        code: `TMP-${Math.random().toString(36).slice(2, 12)}`,
         vehicleId: vehicle.id,
         clientId: vehicle.clientId,
         status: blueprint.status,
@@ -269,6 +273,8 @@ export const seedWorkOrders = async (
       await WorkOrderService.create(
         {
           workOrderId: order.id,
+          // null = servicio personalizado ("otro") fuera del catálogo
+          serviceId: serviceByName.get(srv.title)?.id ?? null,
           title: srv.title,
           description: srv.description,
           price: srv.price,

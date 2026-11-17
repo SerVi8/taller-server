@@ -147,11 +147,13 @@ export const create = async (data: CreateOrderDTO, _userId?: number) => {
         throw workOrderErrors.vehicleNotFound();
       }
 
-      // Un vehículo no puede tener dos órdenes abiertas a la vez
+      // Un vehículo no puede tener dos órdenes activas a la vez
       const openOrder = await WorkOrder.findOne({
         where: {
           vehicleId: vehicle.id,
-          status: { [Op.in]: ["open", "in_progress"] },
+          status: {
+            [Op.in]: ["open", "diagnosis", "pending_approval", "in_progress"],
+          },
         },
         transaction,
       });
@@ -193,6 +195,7 @@ export const create = async (data: CreateOrderDTO, _userId?: number) => {
         await WorkOrderService.bulkCreate(
           data.services.map((service) => ({
             workOrderId: order.id,
+            serviceId: service.serviceId ?? null,
             title: service.title ?? null,
             description: service.description,
             price: service.price,
@@ -252,10 +255,41 @@ export const update = async (id: number, data: UpdateOrderDTO) => {
   return getById(id);
 };
 
+export const diagnose = async (id: number) => {
+  await sequelize.transaction(async (transaction) => {
+    const order = await findOrderOrFail(id, transaction);
+    if (order.status !== "open") {
+      throw workOrderErrors.cannotDiagnoseOrder();
+    }
+
+    await order.update({ status: "diagnosis" }, { transaction });
+  });
+
+  return getById(id);
+};
+
+export const quote = async (id: number) => {
+  await sequelize.transaction(async (transaction) => {
+    const order = await findOrderOrFail(id, transaction);
+    if (order.status !== "open" && order.status !== "diagnosis") {
+      throw workOrderErrors.cannotQuoteOrder();
+    }
+
+    await order.update({ status: "pending_approval" }, { transaction });
+  });
+
+  return getById(id);
+};
+
 export const start = async (id: number) => {
   await sequelize.transaction(async (transaction) => {
     const order = await findOrderOrFail(id, transaction);
-    if (order.status !== "open" && order.status !== "price") {
+    if (
+      order.status !== "open" &&
+      order.status !== "diagnosis" &&
+      order.status !== "pending_approval" &&
+      order.status !== "price"
+    ) {
       throw workOrderErrors.cannotStartOrder();
     }
 
@@ -263,7 +297,9 @@ export const start = async (id: number) => {
       const openOrder = await WorkOrder.findOne({
         where: {
           vehicleId: order.vehicleId,
-          status: { [Op.in]: ["open", "in_progress"] },
+          status: {
+            [Op.in]: ["open", "diagnosis", "pending_approval", "in_progress"],
+          },
           id: { [Op.ne]: order.id },
         },
         transaction,

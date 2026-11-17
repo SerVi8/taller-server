@@ -14,8 +14,12 @@ export const workOrderMessages = {
   invalidDiscount: "El descuento no puede ser mayor al subtotal de la orden.",
   orderNotEditable:
     "No se puede modificar una orden de trabajo completada o cancelada.",
+  cannotDiagnoseOrder:
+    "Solo se puede pasar a diagnóstico una orden en estado abierta.",
+  cannotQuoteOrder:
+    "Solo se puede pasar a presupuesto una orden en estado abierta o en diagnóstico.",
   cannotStartOrder:
-    "Solo se puede poner en progreso una orden en estado abierta o cotización.",
+    "Solo se puede iniciar el trabajo cuando el presupuesto fue aprobado o la orden está abierta.",
   cannotCompleteOrder:
     "Solo se puede completar una orden que esté abierta o en progreso.",
   cannotCancelOrder:

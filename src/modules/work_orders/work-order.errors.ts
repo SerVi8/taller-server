@@ -78,6 +78,18 @@ export const workOrderErrors = {
       workOrderErrorCodes.orderNotEditable,
       workOrderMessages.orderNotEditable,
     ),
+  cannotDiagnoseOrder: () =>
+    new ApiError(
+      409,
+      workOrderErrorCodes.invalidStatusTransition,
+      workOrderMessages.cannotDiagnoseOrder,
+    ),
+  cannotQuoteOrder: () =>
+    new ApiError(
+      409,
+      workOrderErrorCodes.invalidStatusTransition,
+      workOrderMessages.cannotQuoteOrder,
+    ),
   cannotStartOrder: () =>
     new ApiError(
       409,

@@ -22,6 +22,8 @@ export const itemParamsSchema = z.object({
 
 export const workOrderServiceInputSchema = z.object({
   title: optionalText(150),
+  // Opcional: null/omitido = servicio personalizado ("otro")
+  serviceId: z.number().int().positive().nullable().optional(),
   description: z
     .string()
     .trim()

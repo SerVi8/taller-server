@@ -39,6 +39,16 @@ export const update = async (req: Request, res: Response) => {
 
 // Cambios de estado
 
+export const diagnose = async (req: Request, res: Response) => {
+  const { id } = idParamSchema.parse(req.params);
+  res.json(await service.diagnose(id));
+};
+
+export const quote = async (req: Request, res: Response) => {
+  const { id } = idParamSchema.parse(req.params);
+  res.json(await service.quote(id));
+};
+
 export const start = async (req: Request, res: Response) => {
   const { id } = idParamSchema.parse(req.params);
   res.json(await service.start(id));

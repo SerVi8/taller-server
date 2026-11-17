@@ -9,8 +9,10 @@ import {
 import { sequelize } from "../../config/database.js";
 
 export const WORK_ORDER_STATUS = [
-  "price",
   "open",
+  "diagnosis",
+  "pending_approval",
+  "price",
   "in_progress",
   "completed",
   "cancelled",

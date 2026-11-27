@@ -1,5 +1,6 @@
 import { UniqueConstraintError } from "sequelize";
 import { ApiError } from "../../core/errors/ApiError.js";
+import type { WorkOrderStatus } from "../../database/models/work-order.model.js";
 import { workOrderMessages } from "./work-order.messages.js";
 
 const workOrderErrorCodes = {
@@ -78,35 +79,11 @@ export const workOrderErrors = {
       workOrderErrorCodes.orderNotEditable,
       workOrderMessages.orderNotEditable,
     ),
-  cannotDiagnoseOrder: () =>
+  invalidTransition: (from: WorkOrderStatus, to: WorkOrderStatus) =>
     new ApiError(
       409,
       workOrderErrorCodes.invalidStatusTransition,
-      workOrderMessages.cannotDiagnoseOrder,
-    ),
-  cannotQuoteOrder: () =>
-    new ApiError(
-      409,
-      workOrderErrorCodes.invalidStatusTransition,
-      workOrderMessages.cannotQuoteOrder,
-    ),
-  cannotStartOrder: () =>
-    new ApiError(
-      409,
-      workOrderErrorCodes.invalidStatusTransition,
-      workOrderMessages.cannotStartOrder,
-    ),
-  cannotCompleteOrder: () =>
-    new ApiError(
-      409,
-      workOrderErrorCodes.invalidStatusTransition,
-      workOrderMessages.cannotCompleteOrder,
-    ),
-  cannotCancelOrder: () =>
-    new ApiError(
-      409,
-      workOrderErrorCodes.invalidStatusTransition,
-      workOrderMessages.cannotCancelOrder,
+      workOrderMessages.invalidTransition(from, to),
     ),
   duplicateCode: () =>
     new ApiError(

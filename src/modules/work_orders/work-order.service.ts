@@ -6,7 +6,9 @@ import {
   WorkOrder,
   WorkOrderItem,
   WorkOrderService,
+  WorkOrderStatusHistory,
 } from "../../database/models/index.js";
+import type { WorkOrderStatus } from "../../database/models/work-order.model.js";
 import { buildMeta } from "../../shared/schemas/common.schema.js";
 import { omitUndefined } from "../../shared/utils/omitUndefined.js";
 import { moveStock } from "../inventory/stock.service.js";
@@ -21,10 +23,48 @@ import type {
   CreateOrderItemDTO,
   CreateOrderServiceDTO,
   ListOrdersQuery,
+  StatusNoteDTO,
   UpdateOrderDTO,
   UpdateOrderItemDTO,
   UpdateOrderServiceDTO,
 } from "./work-order.schema.js";
+
+/**
+ * Mapa centralizado de transiciones permitidas en la máquina de estados.
+ */
+export const ALLOWED_STATUS_TRANSITIONS: Record<
+  WorkOrderStatus,
+  readonly WorkOrderStatus[]
+> = {
+  open: [
+    "diagnosis",
+    "pending_approval",
+    "in_progress",
+    "completed",
+    "cancelled",
+  ],
+  diagnosis: ["pending_approval", "in_progress", "completed", "cancelled"],
+  pending_approval: ["diagnosis", "in_progress", "cancelled"],
+  in_progress: ["waiting_parts", "pending_approval", "completed", "cancelled"],
+  waiting_parts: ["in_progress", "pending_approval", "cancelled"],
+  completed: ["delivered"],
+  delivered: [],
+  cancelled: [],
+};
+
+const ACTIVE_WORK_ORDER_STATUSES: readonly WorkOrderStatus[] = [
+  "open",
+  "diagnosis",
+  "pending_approval",
+  "in_progress",
+  "waiting_parts",
+];
+
+const NON_EDITABLE_STATUSES: readonly WorkOrderStatus[] = [
+  "completed",
+  "delivered",
+  "cancelled",
+];
 
 export const list = async ({
   page,
@@ -128,10 +168,25 @@ export const getById = async (idOrCode: number | string) => {
           },
         ],
       },
+      {
+        association: "statusHistory",
+        include: [
+          {
+            association: "changedByUser",
+            attributes: ["id", "name", "role"],
+          },
+        ],
+      },
     ],
     order: [
       [{ model: WorkOrderService, as: "services" }, "id", "ASC"],
       [{ model: WorkOrderItem, as: "items" }, "id", "ASC"],
+      [
+        { model: WorkOrderStatusHistory, as: "statusHistory" },
+        "createdAt",
+        "ASC",
+      ],
+      [{ model: WorkOrderStatusHistory, as: "statusHistory" }, "id", "ASC"],
     ],
   });
 
@@ -139,7 +194,7 @@ export const getById = async (idOrCode: number | string) => {
   return order;
 };
 
-export const create = async (data: CreateOrderDTO, _userId?: number) => {
+export const create = async (data: CreateOrderDTO, userId?: number) => {
   const created = await runWorkOrderTransaction(() =>
     sequelize.transaction(async (transaction) => {
       const vehicle = await Vehicle.findByPk(data.vehicleId, { transaction });
@@ -147,13 +202,11 @@ export const create = async (data: CreateOrderDTO, _userId?: number) => {
         throw workOrderErrors.vehicleNotFound();
       }
 
-      // Un vehículo no puede tener dos órdenes activas a la vez
+      // Un vehículo no puede tener dos órdenes activas en taller a la vez
       const openOrder = await WorkOrder.findOne({
         where: {
           vehicleId: vehicle.id,
-          status: {
-            [Op.in]: ["open", "diagnosis", "pending_approval", "in_progress"],
-          },
+          status: { [Op.in]: [...ACTIVE_WORK_ORDER_STATUSES] },
         },
         transaction,
       });
@@ -162,7 +215,10 @@ export const create = async (data: CreateOrderDTO, _userId?: number) => {
       }
 
       const last = await WorkOrder.findOne({
-        where: { vehicleId: vehicle.id, status: "completed" },
+        where: {
+          vehicleId: vehicle.id,
+          status: { [Op.in]: ["completed", "delivered"] },
+        },
         order: [["completedAt", "DESC"]],
         transaction,
       });
@@ -170,12 +226,14 @@ export const create = async (data: CreateOrderDTO, _userId?: number) => {
         throw workOrderErrors.invalidMileageIn(last.mileageOut);
       }
 
+      const initialStatus = data.status ?? "open";
+
       const order = await WorkOrder.create(
         {
           code: `TMP-${randomUUID().slice(0, 15)}`,
           vehicleId: vehicle.id,
           clientId: vehicle.clientId, // snapshot del dueño actual
-          status: data.status ?? "open",
+          status: initialStatus,
           mileageIn: data.mileageIn,
           mileageOut: null,
           complaint: data.complaint,
@@ -185,6 +243,7 @@ export const create = async (data: CreateOrderDTO, _userId?: number) => {
           discount: data.discount ?? 0,
           total: 0,
           completedAt: null,
+          deliveredAt: null,
         },
         { transaction },
       );
@@ -234,6 +293,16 @@ export const create = async (data: CreateOrderDTO, _userId?: number) => {
       await recalculateOrderTotal(order, transaction, {
         strictDiscount: data.services.length > 0 || data.items.length > 0,
       });
+
+      await recordStatusHistory({
+        workOrderId: order.id,
+        fromStatus: null,
+        toStatus: initialStatus,
+        userId,
+        note: "Recepción del vehículo y apertura de orden",
+        transaction,
+      });
+
       return order;
     }),
   );
@@ -255,72 +324,73 @@ export const update = async (id: number, data: UpdateOrderDTO) => {
   return getById(id);
 };
 
-export const diagnose = async (id: number) => {
-  await sequelize.transaction(async (transaction) => {
-    const order = await findOrderOrFail(id, transaction);
-    if (order.status !== "open") {
-      throw workOrderErrors.cannotDiagnoseOrder();
-    }
+// Transiciones de estado gobernadas por ALLOWED_STATUS_TRANSITIONS
 
-    await order.update({ status: "diagnosis" }, { transaction });
+export const diagnose = async (
+  id: number,
+  data: StatusNoteDTO,
+  userId?: number,
+) => {
+  await transitionOrderStatus({
+    id,
+    targetStatus: "diagnosis",
+    userId,
+    note: data.note,
   });
-
   return getById(id);
 };
 
-export const quote = async (id: number) => {
-  await sequelize.transaction(async (transaction) => {
-    const order = await findOrderOrFail(id, transaction);
-    if (order.status !== "open" && order.status !== "diagnosis") {
-      throw workOrderErrors.cannotQuoteOrder();
-    }
-
-    await order.update({ status: "pending_approval" }, { transaction });
+export const quote = async (
+  id: number,
+  data: StatusNoteDTO,
+  userId?: number,
+) => {
+  await transitionOrderStatus({
+    id,
+    targetStatus: "pending_approval",
+    userId,
+    note: data.note,
   });
-
   return getById(id);
 };
 
-export const start = async (id: number) => {
-  await sequelize.transaction(async (transaction) => {
-    const order = await findOrderOrFail(id, transaction);
-    if (
-      order.status !== "open" &&
-      order.status !== "diagnosis" &&
-      order.status !== "pending_approval" &&
-      order.status !== "price"
-    ) {
-      throw workOrderErrors.cannotStartOrder();
-    }
-
-    if (order.status === "price") {
-      const openOrder = await WorkOrder.findOne({
-        where: {
-          vehicleId: order.vehicleId,
-          status: {
-            [Op.in]: ["open", "diagnosis", "pending_approval", "in_progress"],
-          },
-          id: { [Op.ne]: order.id },
-        },
-        transaction,
-      });
-      if (openOrder) {
-        throw workOrderErrors.openOrderConflict(openOrder.code);
-      }
-    }
-
-    await order.update({ status: "in_progress" }, { transaction });
+export const start = async (
+  id: number,
+  data: StatusNoteDTO,
+  userId?: number,
+) => {
+  await transitionOrderStatus({
+    id,
+    targetStatus: "in_progress",
+    userId,
+    note: data.note,
   });
-
   return getById(id);
 };
 
-export const complete = async (id: number, data: CompleteOrderDTO) => {
+export const waitParts = async (
+  id: number,
+  data: StatusNoteDTO,
+  userId?: number,
+) => {
+  await transitionOrderStatus({
+    id,
+    targetStatus: "waiting_parts",
+    userId,
+    note: data.note,
+  });
+  return getById(id);
+};
+
+export const complete = async (
+  id: number,
+  data: CompleteOrderDTO,
+  userId?: number,
+) => {
   await sequelize.transaction(async (transaction) => {
     const order = await findOrderOrFail(id, transaction);
-    if (order.status !== "open" && order.status !== "in_progress") {
-      throw workOrderErrors.cannotCompleteOrder();
-    }
+    const fromStatus = order.status;
+    assertValidTransition(fromStatus, "completed");
 
     if (data.mileageOut < order.mileageIn) {
       throw workOrderErrors.invalidMileageOut(order.mileageIn);
@@ -334,17 +404,62 @@ export const complete = async (id: number, data: CompleteOrderDTO) => {
       },
       { transaction },
     );
+
+    await recordStatusHistory({
+      workOrderId: order.id,
+      fromStatus,
+      toStatus: "completed",
+      userId,
+      note:
+        data.note ??
+        `Trabajo finalizado (${data.mileageOut.toLocaleString("es-BO")} km)`,
+      transaction,
+    });
   });
 
   return getById(id);
 };
 
-export const cancel = async (id: number, data: CancelOrderDTO) => {
+export const deliver = async (
+  id: number,
+  data: StatusNoteDTO,
+  userId?: number,
+) => {
   await sequelize.transaction(async (transaction) => {
     const order = await findOrderOrFail(id, transaction);
-    if (order.status === "completed" || order.status === "cancelled") {
-      throw workOrderErrors.cannotCancelOrder();
-    }
+    const fromStatus = order.status;
+    assertValidTransition(fromStatus, "delivered");
+
+    await order.update(
+      {
+        status: "delivered",
+        deliveredAt: new Date(),
+      },
+      { transaction },
+    );
+
+    await recordStatusHistory({
+      workOrderId: order.id,
+      fromStatus,
+      toStatus: "delivered",
+      userId,
+      note: data.note ?? "Vehículo entregado al cliente",
+      transaction,
+    });
+  });
+
+  return getById(id);
+};
+
+export const cancel = async (
+  id: number,
+  data: CancelOrderDTO,
+  userId?: number,
+) => {
+  await sequelize.transaction(async (transaction) => {
+    const order = await findOrderOrFail(id, transaction);
+    const fromStatus = order.status;
+    assertValidTransition(fromStatus, "cancelled");
 
     const items = await WorkOrderItem.findAll({
       where: { workOrderId: order.id },
@@ -378,6 +493,15 @@ export const cancel = async (id: number, data: CancelOrderDTO) => {
       },
       { transaction },
     );
+
+    await recordStatusHistory({
+      workOrderId: order.id,
+      fromStatus,
+      toStatus: "cancelled",
+      userId,
+      note: data.reason,
+      transaction,
+    });
   });
 
   return getById(id);
@@ -395,6 +519,7 @@ export const addService = async (
     await WorkOrderService.create(
       {
         workOrderId: order.id,
+        serviceId: data.serviceId ?? null,
         title: data.title ?? null,
         description: data.description,
         price: data.price,
@@ -557,6 +682,57 @@ export const removeItem = async (orderId: number, itemId: number) => {
 
 // Helpers internos
 
+function assertValidTransition(from: WorkOrderStatus, to: WorkOrderStatus) {
+  const allowed = ALLOWED_STATUS_TRANSITIONS[from] ?? [];
+  if (!allowed.includes(to)) {
+    throw workOrderErrors.invalidTransition(from, to);
+  }
+}
+
+async function transitionOrderStatus(params: {
+  id: number;
+  targetStatus: WorkOrderStatus;
+  userId?: number | undefined;
+  note?: string | null | undefined;
+}) {
+  await sequelize.transaction(async (transaction) => {
+    const order = await findOrderOrFail(params.id, transaction);
+    const fromStatus = order.status;
+    assertValidTransition(fromStatus, params.targetStatus);
+
+    await order.update({ status: params.targetStatus }, { transaction });
+
+    await recordStatusHistory({
+      workOrderId: order.id,
+      fromStatus,
+      toStatus: params.targetStatus,
+      userId: params.userId,
+      note: params.note ?? null,
+      transaction,
+    });
+  });
+}
+
+async function recordStatusHistory(params: {
+  workOrderId: number;
+  fromStatus: WorkOrderStatus | null;
+  toStatus: WorkOrderStatus;
+  userId?: number | undefined;
+  note?: string | null | undefined;
+  transaction: Transaction;
+}) {
+  await WorkOrderStatusHistory.create(
+    {
+      workOrderId: params.workOrderId,
+      fromStatus: params.fromStatus,
+      toStatus: params.toStatus,
+      changedBy: params.userId ?? null,
+      note: params.note?.trim() ? params.note.trim() : null,
+    },
+    { transaction: params.transaction },
+  );
+}
+
 async function findOrderOrFail(
   id: number,
   transaction: Transaction,
@@ -571,7 +747,7 @@ async function getEditableOrder(
   transaction: Transaction,
 ): Promise<WorkOrder> {
   const order = await findOrderOrFail(id, transaction);
-  if (order.status === "completed" || order.status === "cancelled") {
+  if (NON_EDITABLE_STATUSES.includes(order.status)) {
     throw workOrderErrors.orderNotEditable();
   }
   return order;

@@ -7,6 +7,8 @@ import {
   WorkOrder,
   WorkOrderItem,
   WorkOrderService,
+  WorkOrderStatusHistory,
+  User,
 } from "../models/index.js";
 import type { WorkOrderStatus } from "../models/work-order.model.js";
 
@@ -37,7 +39,7 @@ interface SeedOrderBlueprint {
 const ORDERS_BLUEPRINT: SeedOrderBlueprint[] = [
   {
     vehicleIndex: 0, // 4521TKR - Toyota Hilux
-    status: "completed",
+    status: "delivered",
     mileageIn: 78400,
     mileageOut: 78415,
     complaint:
@@ -170,7 +172,7 @@ const ORDERS_BLUEPRINT: SeedOrderBlueprint[] = [
   },
   {
     vehicleIndex: 5, // 1984DFG - Hyundai Tucson
-    status: "price",
+    status: "pending_approval",
     mileageIn: 95000,
     mileageOut: null,
     complaint:
@@ -230,6 +232,10 @@ export const seedWorkOrders = async (
     return WorkOrder.findAll({ order: [["id", "ASC"]], transaction });
   }
 
+  const adminUser = await User.findOne({
+    where: { role: "admin" },
+    transaction,
+  });
   const productBySku = new Map(products.map((p) => [p.sku, p]));
   const serviceByName = new Map(services.map((s) => [s.name, s]));
   const createdOrders: WorkOrder[] = [];
@@ -242,6 +248,10 @@ export const seedWorkOrders = async (
     const completedAt =
       blueprint.daysAgoCompleted !== undefined
         ? daysAgo(blueprint.daysAgoCompleted)
+        : null;
+    const deliveredAt =
+      blueprint.status === "delivered" && completedAt
+        ? new Date(completedAt.getTime() + 2 * 60 * 60 * 1000)
         : null;
 
     const order = await WorkOrder.create(
@@ -261,6 +271,7 @@ export const seedWorkOrders = async (
         total: 0,
         openedAt,
         completedAt,
+        deliveredAt,
       },
       { transaction },
     );
@@ -340,14 +351,123 @@ export const seedWorkOrders = async (
     const total = Math.max(0, Number((subtotal - blueprint.discount).toFixed(2)));
 
     await order.update({ code, total }, { transaction });
+
+    await seedOrderStatusHistory(
+      order,
+      blueprint,
+      adminUser?.id ?? null,
+      transaction,
+    );
+
     createdOrders.push(order);
   }
 
   console.log(
-    `✅ ${createdOrders.length} órdenes de trabajo (con servicios, ítems y movimientos de stock) creadas.`,
+    `✅ ${createdOrders.length} órdenes de trabajo (con servicios, ítems, stock e historial) creadas.`,
   );
   return createdOrders;
 };
+
+async function seedOrderStatusHistory(
+  order: WorkOrder,
+  blueprint: SeedOrderBlueprint,
+  userId: number | null,
+  transaction: Transaction,
+) {
+  const addMinutes = (base: Date, mins: number) =>
+    new Date(base.getTime() + mins * 60 * 1000);
+
+  const entries: Array<{
+    fromStatus: WorkOrderStatus | null;
+    toStatus: WorkOrderStatus;
+    note: string | null;
+    createdAt: Date;
+  }> = [
+    {
+      fromStatus: null,
+      toStatus: "open",
+      note: "Recepción del vehículo y apertura de orden",
+      createdAt: order.openedAt,
+    },
+  ];
+
+  if (blueprint.status !== "open") {
+    entries.push({
+      fromStatus: "open",
+      toStatus: "diagnosis",
+      note: "Revisión técnica inicial en taller",
+      createdAt: addMinutes(order.openedAt, 20),
+    });
+  }
+
+  if (
+    blueprint.status === "pending_approval" ||
+    blueprint.status === "in_progress" ||
+    blueprint.status === "completed" ||
+    blueprint.status === "delivered" ||
+    blueprint.status === "cancelled"
+  ) {
+    entries.push({
+      fromStatus: "diagnosis",
+      toStatus: "pending_approval",
+      note: "Presupuesto elaborado y enviado al cliente",
+      createdAt: addMinutes(order.openedAt, 55),
+    });
+  }
+
+  if (
+    blueprint.status === "in_progress" ||
+    blueprint.status === "completed" ||
+    blueprint.status === "delivered"
+  ) {
+    entries.push({
+      fromStatus: "pending_approval",
+      toStatus: "in_progress",
+      note: "Presupuesto aprobado por el cliente",
+      createdAt: addMinutes(order.openedAt, 110),
+    });
+  }
+
+  if (blueprint.status === "completed" || blueprint.status === "delivered") {
+    const finDate = order.completedAt ?? addMinutes(order.openedAt, 300);
+    entries.push({
+      fromStatus: "in_progress",
+      toStatus: "completed",
+      note: `Trabajo finalizado (${blueprint.mileageOut?.toLocaleString("es-BO")} km)`,
+      createdAt: finDate,
+    });
+
+    if (blueprint.status === "delivered") {
+      entries.push({
+        fromStatus: "completed",
+        toStatus: "delivered",
+        note: "Vehículo entregado conforme al propietario",
+        createdAt: order.deliveredAt ?? addMinutes(finDate, 120),
+      });
+    }
+  }
+
+  if (blueprint.status === "cancelled") {
+    entries.push({
+      fromStatus: "pending_approval",
+      toStatus: "cancelled",
+      note: "El cliente decidió postergar la reparación por viaje.",
+      createdAt: addMinutes(order.openedAt, 180),
+    });
+  }
+
+  await WorkOrderStatusHistory.bulkCreate(
+    entries.map((entry) => ({
+      workOrderId: order.id,
+      fromStatus: entry.fromStatus,
+      toStatus: entry.toStatus,
+      changedBy: userId,
+      note: entry.note,
+      createdAt: entry.createdAt,
+    })),
+    { transaction },
+  );
+}
 
 function daysAgo(days: number): Date {
   const date = new Date();

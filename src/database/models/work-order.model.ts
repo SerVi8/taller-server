@@ -12,9 +12,10 @@ export const WORK_ORDER_STATUS = [
   "open",
   "diagnosis",
   "pending_approval",
-  "price",
   "in_progress",
+  "waiting_parts",
   "completed",
+  "delivered",
   "cancelled",
 ] as const;
 export type WorkOrderStatus = (typeof WORK_ORDER_STATUS)[number];
@@ -39,6 +40,7 @@ export class WorkOrder extends Model<
   declare total: CreationOptional<number>;
   declare openedAt: CreationOptional<Date>;
   declare completedAt: Date | null;
+  declare deliveredAt: CreationOptional<Date | null>;
 
   declare readonly createdAt: CreationOptional<Date>;
   declare readonly updatedAt: CreationOptional<Date>;
@@ -113,6 +115,10 @@ WorkOrder.init(
       defaultValue: DataTypes.NOW,
     },
     completedAt: {
+      type: DataTypes.DATE,
+      allowNull: true,
+    },
+    deliveredAt: {
       type: DataTypes.DATE,
       allowNull: true,
     },

@@ -5,6 +5,7 @@ import { Product } from "./product.model.js";
 import { WorkOrder } from "./work-order.model.js";
 import { WorkOrderService } from "./work-order-service.model.js";
 import { WorkOrderItem } from "./work-order-item.model.js";
+import { WorkOrderStatusHistory } from "./work-order-status-history.model.js";
 import { StockMovement } from "./stock-movement.model.js";
 import { Service } from "./service.model.js";
 
@@ -92,6 +93,27 @@ StockMovement.belongsTo(WorkOrder, {
   as: "workOrder",
 });
 
+// Historial de estados de la orden
+WorkOrder.hasMany(WorkOrderStatusHistory, {
+  foreignKey: "workOrderId",
+  as: "statusHistory",
+  onDelete: "CASCADE",
+});
+WorkOrderStatusHistory.belongsTo(WorkOrder, {
+  foreignKey: "workOrderId",
+  as: "workOrder",
+});
+
+User.hasMany(WorkOrderStatusHistory, {
+  foreignKey: "changedBy",
+  as: "statusChanges",
+  onDelete: "SET NULL",
+});
+WorkOrderStatusHistory.belongsTo(User, {
+  foreignKey: "changedBy",
+  as: "changedByUser",
+});
+
 /* User.hasMany(StockMovement, {
   foreignKey: "userId",
   as: "stockMovements",
@@ -107,6 +129,7 @@ export {
   WorkOrder,
   WorkOrderService,
   WorkOrderItem,
+  WorkOrderStatusHistory,
   StockMovement,
   Service,
 };

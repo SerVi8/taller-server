@@ -8,6 +8,7 @@ import {
   listOrdersSchema,
   orderIdOrCodeParamSchema,
   serviceParamsSchema,
+  statusNoteSchema,
   updateOrderItemSchema,
   updateOrderSchema,
   updateOrderServiceSchema,
@@ -41,29 +42,44 @@ export const update = async (req: Request, res: Response) => {
 
 export const diagnose = async (req: Request, res: Response) => {
   const { id } = idParamSchema.parse(req.params);
-  res.json(await service.diagnose(id));
+  const dto = statusNoteSchema.parse(req.body);
+  res.json(await service.diagnose(id, dto, req.user?.id));
 };
 
 export const quote = async (req: Request, res: Response) => {
   const { id } = idParamSchema.parse(req.params);
-  res.json(await service.quote(id));
+  const dto = statusNoteSchema.parse(req.body);
+  res.json(await service.quote(id, dto, req.user?.id));
 };
 
 export const start = async (req: Request, res: Response) => {
   const { id } = idParamSchema.parse(req.params);
-  res.json(await service.start(id));
+  const dto = statusNoteSchema.parse(req.body);
+  res.json(await service.start(id, dto, req.user?.id));
+};
+
+export const waitParts = async (req: Request, res: Response) => {
+  const { id } = idParamSchema.parse(req.params);
+  const dto = statusNoteSchema.parse(req.body);
+  res.json(await service.waitParts(id, dto, req.user?.id));
 };
 
 export const complete = async (req: Request, res: Response) => {
   const { id } = idParamSchema.parse(req.params);
   const dto = completeOrderSchema.parse(req.body);
-  res.json(await service.complete(id, dto));
+  res.json(await service.complete(id, dto, req.user?.id));
+};
+
+export const deliver = async (req: Request, res: Response) => {
+  const { id } = idParamSchema.parse(req.params);
+  const dto = statusNoteSchema.parse(req.body);
+  res.json(await service.deliver(id, dto, req.user?.id));
 };
 
 export const cancel = async (req: Request, res: Response) => {
   const { id } = idParamSchema.parse(req.params);
   const dto = cancelOrderSchema.parse(req.body);
-  res.json(await service.cancel(id, dto));
+  res.json(await service.cancel(id, dto, req.user?.id));
 };
 
 // Servicios de la orden

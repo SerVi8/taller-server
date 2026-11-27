@@ -35,7 +35,20 @@ export const workOrderServiceInputSchema = z.object({
   complete: z.boolean().optional().default(false),
 });
 
-export const updateOrderServiceSchema = workOrderServiceInputSchema.partial();
+export const updateOrderServiceSchema = z.object({
+  title: optionalText(150),
+  serviceId: z.number().int().positive().nullable().optional(),
+  description: z
+    .string()
+    .trim()
+    .min(1, workOrderMessages.validation.serviceDescriptionRequired)
+    .optional(),
+  price: z
+    .number()
+    .min(0, workOrderMessages.validation.servicePricePositive)
+    .optional(),
+  complete: z.boolean().optional(),
+});
 
 export const workOrderItemInputSchema = z.object({
   productId: z.number().int().positive(),
@@ -107,11 +120,19 @@ export const updateOrderSchema = z.object({
     .optional(),
 });
 
+export const statusNoteSchema = z
+  .object({
+    note: optionalText(500),
+  })
+  .optional()
+  .transform((val) => ({ note: val?.note ?? null }));
+
 export const completeOrderSchema = z.object({
   mileageOut: z
     .number()
     .int()
     .min(0, workOrderMessages.validation.mileageOutInvalid),
+  note: optionalText(500),
 });
 
 export const cancelOrderSchema = z.object({
@@ -138,6 +159,7 @@ export const listOrdersSchema = paginationSchema
 
 export type CreateOrderDTO = z.infer<typeof createOrderSchema>;
 export type UpdateOrderDTO = z.infer<typeof updateOrderSchema>;
+export type StatusNoteDTO = z.infer<typeof statusNoteSchema>;
 export type CompleteOrderDTO = z.infer<typeof completeOrderSchema>;
 export type CancelOrderDTO = z.infer<typeof cancelOrderSchema>;
 export type CreateOrderServiceDTO = z.infer<typeof workOrderServiceInputSchema>;

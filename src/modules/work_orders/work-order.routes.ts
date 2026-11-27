@@ -15,7 +15,9 @@ workOrderRouter.patch("/:id", ctrl.update);
 workOrderRouter.post("/:id/diagnose", ctrl.diagnose);
 workOrderRouter.post("/:id/quote", ctrl.quote);
 workOrderRouter.post("/:id/start", ctrl.start);
+workOrderRouter.post("/:id/wait-parts", ctrl.waitParts);
 workOrderRouter.post("/:id/complete", ctrl.complete);
+workOrderRouter.post("/:id/deliver", ctrl.deliver);
 workOrderRouter.post("/:id/cancel", ctrl.cancel);
 
 // Servicios de la orden

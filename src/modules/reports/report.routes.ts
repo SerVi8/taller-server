@@ -7,3 +7,4 @@ export const reportRouter = Router();
 reportRouter.use(requireAuth);
 
 reportRouter.get("/top-services", ctrl.topServices);
+reportRouter.get("/income", ctrl.incomeReport);

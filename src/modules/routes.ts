@@ -7,6 +7,7 @@ import { workOrderRouter } from "./work_orders/work-order.routes.js";
 import { userRouter } from "./user/user.routes.js";
 import { serviceRouter } from "./services/service.routes.js";
 import { reportRouter } from "./reports/report.routes.js";
+import { vehicleRouter } from "./vehicles/vehicle.routes.js";
 
 export const apiRouter = Router();
 
@@ -14,6 +15,7 @@ apiRouter.use("/health", healthRouter);
 apiRouter.use("/auth", authRouter);
 apiRouter.use("/users", userRouter);
 apiRouter.use("/clients", clientRouter);
+apiRouter.use("/vehicles", vehicleRouter);
 apiRouter.use("/product", productRouter);
 apiRouter.use("/stock", stockRouter);
 apiRouter.use("/services", serviceRouter);

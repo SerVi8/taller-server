@@ -1,13 +1,13 @@
 import bcrypt from "bcryptjs";
-import { env } from "../../config/env.js";
+import { Op } from "sequelize";
 import { User } from "../models/user.model.js";
 
 export const seedAdmin = async (): Promise<void> => {
-  // if (!env.ADMIN_EMAIL || !env.ADMIN_PASSWORD) return;
-
-  
-  
-  const adminExists = await User.findOne({ where: { name: "Admin" } });
+  const adminExists = await User.findOne({
+    where: {
+      [Op.or]: [{ name: "Admin" }, { email: "admin@lubrillantas.com" }],
+    },
+  });
   if (adminExists) return;
 
   await User.create({

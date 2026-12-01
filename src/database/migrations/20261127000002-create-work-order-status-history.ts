@@ -44,10 +44,10 @@ export const up: Migration = async ({ context: qi }) => {
     },
   });
 
-  await qi.addIndex("work_order_status_history", [
-    "work_order_id",
-    "created_at",
-  ]);
+  await qi.sequelize.query(`
+    CREATE INDEX IF NOT EXISTS "work_order_status_history_work_order_id_created_at"
+      ON "work_order_status_history" ("work_order_id", "created_at")
+  `);
 
   // Poblar historial inicial para órdenes existentes que aún no tengan registros
   await qi.sequelize.query(`

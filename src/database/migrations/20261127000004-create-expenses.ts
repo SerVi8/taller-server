@@ -42,12 +42,21 @@ export const up: Migration = async ({ context: qi }) => {
     ...timestamps,
   });
 
-  await qi.addIndex("expenses", ["expense_date"]);
-  await qi.addIndex("expenses", ["category"]);
+  await qi.sequelize.query(`
+    CREATE INDEX IF NOT EXISTS "expenses_expense_date" ON "expenses" ("expense_date");
+    CREATE INDEX IF NOT EXISTS "expenses_category" ON "expenses" ("category");
+  `);
 
   await qi.sequelize.query(`
-    ALTER TABLE expenses
-      ADD CONSTRAINT expenses_amount_positive CHECK (amount > 0)
+    DO $$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname = 'expenses_amount_positive'
+      ) THEN
+        ALTER TABLE expenses
+          ADD CONSTRAINT expenses_amount_positive CHECK (amount > 0);
+      END IF;
+    END $$;
   `);
 
   // Habilitar permiso expenses.manage para el rol admin si ya existe la tabla roles

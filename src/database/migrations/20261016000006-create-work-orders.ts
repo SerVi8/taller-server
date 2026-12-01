@@ -62,10 +62,23 @@ export const up: Migration = async ({ context: qi }) => {
     ...timestamps,
   });
   await qi.sequelize.query(`
-    ALTER TABLE work_orders
-      ADD CONSTRAINT work_orders_mileage_valid
-        CHECK (mileage_out IS NULL OR mileage_out >= mileage_in),
-      ADD CONSTRAINT work_orders_discount_valid CHECK (discount >= 0)
+    DO $$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname = 'work_orders_mileage_valid'
+      ) THEN
+        ALTER TABLE work_orders
+          ADD CONSTRAINT work_orders_mileage_valid
+            CHECK (mileage_out IS NULL OR mileage_out >= mileage_in);
+      END IF;
+
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname = 'work_orders_discount_valid'
+      ) THEN
+        ALTER TABLE work_orders
+          ADD CONSTRAINT work_orders_discount_valid CHECK (discount >= 0);
+      END IF;
+    END $$;
   `);
 };
 

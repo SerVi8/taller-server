@@ -44,6 +44,20 @@ export const up: Migration = async ({ context: qi }) => {
     },
     ...timestamps,
   });
+
+  // Asegurar columna service_id si la tabla ya había sido creada con la numeración anterior
+  const tableDesc = await qi.describeTable("work_order_services");
+  if (!tableDesc.service_id) {
+    await qi.addColumn("work_order_services", "service_id", {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+      onDelete: "SET NULL",
+      references: {
+        model: "services",
+        key: "id",
+      },
+    });
+  }
 };
 
 export const down: Migration = async ({ context: qi }) => {

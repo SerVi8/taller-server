@@ -36,9 +36,10 @@ export const up: Migration = async ({ context: qi }) => {
     },
   });
 
-  await qi.addIndex("role_permissions", ["role_id", "permission_key"], {
-    unique: true,
-  });
+  await qi.sequelize.query(`
+    CREATE UNIQUE INDEX IF NOT EXISTS "role_permissions_role_id_permission_key"
+      ON "role_permissions" ("role_id", "permission_key")
+  `);
 
   // Poblar roles base y sus permisos por defecto
   for (const def of DEFAULT_ROLE_DEFINITIONS) {
@@ -88,9 +89,16 @@ export const up: Migration = async ({ context: qi }) => {
     ALTER TABLE users ALTER COLUMN role DROP DEFAULT;
     ALTER TABLE users ALTER COLUMN role TYPE VARCHAR(50) USING role::text;
     ALTER TABLE users ALTER COLUMN role SET DEFAULT 'mecanico';
-    ALTER TABLE users ADD CONSTRAINT users_role_fkey
-      FOREIGN KEY (role) REFERENCES roles(key)
-      ON UPDATE CASCADE ON DELETE RESTRICT;
+    DO $$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname = 'users_role_fkey'
+      ) THEN
+        ALTER TABLE users ADD CONSTRAINT users_role_fkey
+          FOREIGN KEY (role) REFERENCES roles(key)
+          ON UPDATE CASCADE ON DELETE RESTRICT;
+      END IF;
+    END $$;
     DROP TYPE IF EXISTS "enum_users_role";
   `);
 };

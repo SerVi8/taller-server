@@ -5,6 +5,7 @@ import { seedClientsAndVehicles } from "./seeders/clients.seeder.js";
 import { seedProducts } from "./seeders/products.seeder.js";
 import { seedServices } from "./seeders/services.seeder.js";
 import { seedWorkOrders } from "./seeders/work-orders.seeder.js";
+import { seedExpenses } from "./seeders/expenses.seeder.js";
 
 const runSeeders = async (): Promise<void> => {
   try {
@@ -18,6 +19,7 @@ const runSeeders = async (): Promise<void> => {
       const products = await seedProducts(transaction);
       const services = await seedServices(transaction);
       await seedWorkOrders(vehicles, products, services, transaction);
+      await seedExpenses(transaction);
     });
 
     console.log("🎉 Seeders ejecutados correctamente.");

@@ -277,23 +277,25 @@ export const getIncomeReport = async ({
     WHERE status IN ('in_progress', 'waiting_parts')
   `;
 
-  const [summaryRows, series, orders, inProgressRows] = await Promise.all([
-    sequelize.query<IncomeSummaryRow>(summaryQuery, {
-      replacements,
-      type: QueryTypes.SELECT,
-    }),
-    sequelize.query<IncomeBucketRow>(bucketsQuery, {
-      replacements,
-      type: QueryTypes.SELECT,
-    }),
-    sequelize.query<IncomeOrderRow>(ordersQuery, {
-      replacements,
-      type: QueryTypes.SELECT,
-    }),
-    sequelize.query<InProgressSummaryRow>(inProgressQuery, {
-      type: QueryTypes.SELECT,
-    }),
-  ]);
+  const [summaryRows, series, orders, inProgressRows, expensesTotal] =
+    await Promise.all([
+      sequelize.query<IncomeSummaryRow>(summaryQuery, {
+        replacements,
+        type: QueryTypes.SELECT,
+      }),
+      sequelize.query<IncomeBucketRow>(bucketsQuery, {
+        replacements,
+        type: QueryTypes.SELECT,
+      }),
+      sequelize.query<IncomeOrderRow>(ordersQuery, {
+        replacements,
+        type: QueryTypes.SELECT,
+      }),
+      sequelize.query<InProgressSummaryRow>(inProgressQuery, {
+        type: QueryTypes.SELECT,
+      }),
+      getExpensesTotalSafe(from, to),
+    ]);
 
   const baseSummary = summaryRows[0] ?? {
     ordersCount: 0,
@@ -314,6 +316,8 @@ export const getIncomeReport = async ({
   return {
     summary: {
       ...baseSummary,
+      expensesTotal,
+      netProfit: Number((baseSummary.grossProfit - expensesTotal).toFixed(2)),
       inProgressCount: inProgress.inProgressCount,
       inProgressTotal: inProgress.inProgressTotal,
     },
@@ -326,3 +330,29 @@ export const getIncomeReport = async ({
     },
   };
 };
+
+async function getExpensesTotalSafe(
+  from?: string,
+  to?: string,
+): Promise<number> {
+  try {
+    const conds: string[] = ["1=1"];
+    const replacements: Record<string, unknown> = {};
+    if (from) {
+      conds.push("expense_date >= :from");
+      replacements.from = from;
+    }
+    if (to) {
+      conds.push("expense_date <= :to");
+      replacements.to = to;
+    }
+
+    const rows = await sequelize.query<{ total: number }>(
+      `SELECT COALESCE(SUM(amount), 0)::float AS total FROM expenses WHERE ${conds.join(" AND ")}`,
+      { replacements, type: QueryTypes.SELECT },
+    );
+    return rows[0]?.total ?? 0;
+  } catch {
+    return 0;
+  }
+}

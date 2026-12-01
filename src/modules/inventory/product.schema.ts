@@ -40,7 +40,12 @@ export const updateProductSchema = createProductSchema
     minStock: z.number().optional(),
     stock: z.number().optional(),
   });
-export const listProductsSchema = paginationSchema;
+export const listProductsSchema = paginationSchema.extend({
+  lowStock: z
+    .enum(["true", "false"])
+    .optional()
+    .transform((v) => v === "true"),
+});
 
 export type CreateProductDTO = z.infer<typeof createProductSchema>;
 export type UpdateProductDTO = z.infer<typeof updateProductSchema>;

@@ -1,4 +1,4 @@
-import { Op, Transaction, WhereOptions } from "sequelize";
+import { literal, Op, QueryTypes, Transaction, WhereOptions } from "sequelize";
 import { Product } from "../../database/models/product.model.js";
 import { buildMeta } from "../../shared/schemas/common.schema.js";
 import {
@@ -14,26 +14,92 @@ import { sequelize } from "../../config/database.js";
 import { StockMovement } from "../../database/models/stock-movement.model.js";
 import { omitUndefined } from "../../shared/utils/omitUndefined.js";
 
-export const list = async ({ page, limit, q, status }: ListProductsQuery) => {
-  const where: WhereOptions = {};
+const LOW_STOCK_SQL_CONDITION = `(stock <= 0 OR (min_stock > 0 AND stock <= min_stock))`;
 
-  if (status !== "all") Object.assign(where, { active: status === "active" });
+export const list = async ({
+  page,
+  limit,
+  q,
+  status,
+  lowStock,
+}: ListProductsQuery) => {
+  const andConditions: WhereOptions[] = [];
+
+  if (status !== "all") {
+    andConditions.push({ active: status === "active" });
+  }
 
   if (q) {
     const like = { [Op.iLike]: `%${q}%` };
-    Object.assign(where, {
+    andConditions.push({
       [Op.or]: [{ sku: like }, { name: like }],
     });
   }
 
+  if (lowStock) {
+    andConditions.push(literal(LOW_STOCK_SQL_CONDITION));
+  }
+
+  const where: WhereOptions =
+    andConditions.length > 0 ? { [Op.and]: andConditions } : {};
+
   const { rows, count } = await Product.findAndCountAll({
     where,
-    order: [["name", "ASC"]],
+    order: lowStock
+      ? [
+          ["stock", "ASC"],
+          ["name", "ASC"],
+        ]
+      : [["name", "ASC"]],
     limit,
     offset: (page - 1) * limit,
   });
 
   return { data: rows, meta: buildMeta(count, page, limit) };
+};
+
+export interface LowStockAlertRow {
+  id: number;
+  sku: string;
+  name: string;
+  unit: string;
+  stock: number;
+  minStock: number;
+  salePrice: number;
+}
+
+export const getLowStockAlerts = async () => {
+  const items = await sequelize.query<LowStockAlertRow>(
+    `
+      SELECT
+        id,
+        sku,
+        name,
+        unit,
+        stock::float AS stock,
+        min_stock::float AS "minStock",
+        sale_price::float AS "salePrice"
+      FROM products
+      WHERE active = true
+        AND ${LOW_STOCK_SQL_CONDITION}
+      ORDER BY
+        CASE WHEN stock <= 0 THEN 0 ELSE 1 END ASC,
+        (stock - min_stock) ASC,
+        name ASC
+      LIMIT 50
+    `,
+    { type: QueryTypes.SELECT },
+  );
+
+  const outOfStockCount = items.filter((i) => i.stock <= 0).length;
+  const lowStockCount = items.length - outOfStockCount;
+
+  return {
+    totalAlerts: items.length,
+    outOfStockCount,
+    lowStockCount,
+    items,
+  };
 };
 
 export const getById = async (id: number) => {

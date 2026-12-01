@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { USER_ROLES } from "../../database/models/user.model.js";
 import { paginationSchema } from "../../shared/schemas/common.schema.js";
 import { userMessages } from "./user.messages.js";
 
@@ -20,7 +19,10 @@ export const createUserSchema = z.object({
     .min(6, userMessages.validation.passwordMinLength)
     .max(100),
   role: z
-    .enum(USER_ROLES, { message: userMessages.validation.invalidRole })
+    .string()
+    .trim()
+    .min(2, userMessages.validation.invalidRole)
+    .max(50)
     .default("mecanico"),
   active: z.boolean().optional(),
 });
@@ -40,7 +42,10 @@ export const updateUserSchema = z.object({
     .max(150)
     .optional(),
   role: z
-    .enum(USER_ROLES, { message: userMessages.validation.invalidRole })
+    .string()
+    .trim()
+    .min(2, userMessages.validation.invalidRole)
+    .max(50)
     .optional(),
   active: z.boolean().optional(),
 });
@@ -53,7 +58,7 @@ export const updatePasswordSchema = z.object({
 });
 
 export const listUsersSchema = paginationSchema.extend({
-  role: z.enum([...USER_ROLES, "all"]).default("all"),
+  role: z.string().trim().default("all"),
 });
 
 export type CreateUserDto = z.infer<typeof createUserSchema>;

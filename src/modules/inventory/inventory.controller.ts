@@ -13,6 +13,10 @@ export const list = async (req: Request, res: Response) => {
   res.json(await productService.list(listProductsSchema.parse(req.query)));
 };
 
+export const lowStockAlerts = async (_req: Request, res: Response) => {
+  res.json(await productService.getLowStockAlerts());
+};
+
 export const getById = async (req: Request, res: Response) => {
   const { id } = idParamSchema.parse(req.params);
   res.json(await productService.getById(id));

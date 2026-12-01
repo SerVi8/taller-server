@@ -1,4 +1,6 @@
 import { User } from "./user.model.js";
+import { Role } from "./role.model.js";
+import { RolePermission } from "./role-permission.model.js";
 import { Client } from "./client.model.js";
 import { Vehicle } from "./vehicle.model.js";
 import { Product } from "./product.model.js";
@@ -8,6 +10,7 @@ import { WorkOrderItem } from "./work-order-item.model.js";
 import { WorkOrderStatusHistory } from "./work-order-status-history.model.js";
 import { StockMovement } from "./stock-movement.model.js";
 import { Service } from "./service.model.js";
+import { Expense } from "./expense.model.js";
 
 // Cliente → Vehículos
 Client.hasMany(Vehicle, {
@@ -114,6 +117,40 @@ WorkOrderStatusHistory.belongsTo(User, {
   as: "changedByUser",
 });
 
+// Roles y Permisos (RBAC dinámico)
+Role.hasMany(RolePermission, {
+  foreignKey: "roleId",
+  as: "permissionRows",
+  onDelete: "CASCADE",
+});
+RolePermission.belongsTo(Role, {
+  foreignKey: "roleId",
+  as: "role",
+});
+
+Role.hasMany(User, {
+  sourceKey: "key",
+  foreignKey: "role",
+  as: "users",
+  onDelete: "RESTRICT",
+});
+User.belongsTo(Role, {
+  targetKey: "key",
+  foreignKey: "role",
+  as: "roleInfo",
+});
+
+// Gastos operativos del taller
+User.hasMany(Expense, {
+  foreignKey: "userId",
+  as: "expenses",
+  onDelete: "SET NULL",
+});
+Expense.belongsTo(User, {
+  foreignKey: "userId",
+  as: "registeredBy",
+});
+
 /* User.hasMany(StockMovement, {
   foreignKey: "userId",
   as: "stockMovements",
@@ -123,6 +160,8 @@ StockMovement.belongsTo(User, { foreignKey: "userId", as: "user" }); */
 
 export {
   User,
+  Role,
+  RolePermission,
   Client,
   Vehicle,
   Product,
@@ -132,4 +171,5 @@ export {
   WorkOrderStatusHistory,
   StockMovement,
   Service,
+  Expense,
 };

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Op, type Transaction, type WhereOptions } from "sequelize";
 import { sequelize } from "../../config/database.js";
+import { ApiError } from "../../core/errors/ApiError.js";
 import {
   Vehicle,
   WorkOrder,
@@ -194,7 +195,19 @@ export const getById = async (idOrCode: number | string) => {
   return order;
 };
 
-export const create = async (data: CreateOrderDTO, userId?: number) => {
+export const create = async (
+  data: CreateOrderDTO,
+  userId?: number,
+  canDiscount = true,
+) => {
+  if ((data.discount ?? 0) > 0 && !canDiscount) {
+    throw new ApiError(
+      403,
+      "FORBIDDEN",
+      "No cuentas con permiso para aplicar descuentos en órdenes de trabajo.",
+    );
+  }
+
   const created = await runWorkOrderTransaction(() =>
     sequelize.transaction(async (transaction) => {
       const vehicle = await Vehicle.findByPk(data.vehicleId, { transaction });
@@ -310,10 +323,25 @@ export const create = async (data: CreateOrderDTO, userId?: number) => {
   return getById(created.id);
 };
 
-export const update = async (id: number, data: UpdateOrderDTO) => {
+export const update = async (
+  id: number,
+  data: UpdateOrderDTO,
+  canDiscount = true,
+) => {
   await runWorkOrderTransaction(() =>
     sequelize.transaction(async (transaction) => {
       const order = await getEditableOrder(id, transaction);
+      if (
+        data.discount !== undefined &&
+        Number(data.discount) !== Number(order.discount ?? 0) &&
+        !canDiscount
+      ) {
+        throw new ApiError(
+          403,
+          "FORBIDDEN",
+          "No cuentas con permiso para modificar el descuento de la orden.",
+        );
+      }
       await order.update(omitUndefined(data), { transaction });
       await recalculateOrderTotal(order, transaction, {
         strictDiscount: data.discount !== undefined,

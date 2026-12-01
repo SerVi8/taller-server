@@ -1,3 +1,4 @@
+import type { PermissionKey } from "../../core/permissions/permissions.catalog.js";
 import type { UserRole } from "../../database/models/user.model.js";
 
 export interface AuthUser {
@@ -5,6 +6,8 @@ export interface AuthUser {
   name: string;
   email: string;
   role: UserRole;
+  roleName: string;
+  permissions: PermissionKey[];
 }
 
 export interface AuthTokenPayload {

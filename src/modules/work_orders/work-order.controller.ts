@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { hasUserPermission } from "../../core/middleware/permission.middleware.js";
 import { idParamSchema } from "../../shared/schemas/common.schema.js";
 import {
   cancelOrderSchema,
@@ -28,14 +29,16 @@ export const getById = async (req: Request, res: Response) => {
 
 export const create = async (req: Request, res: Response) => {
   const dto = createOrderSchema.parse(req.body);
-  const order = await service.create(dto, req.user?.id);
+  const canDiscount = hasUserPermission(req.user, "orders.discount");
+  const order = await service.create(dto, req.user?.id, canDiscount);
   res.status(201).json(order);
 };
 
 export const update = async (req: Request, res: Response) => {
   const { id } = idParamSchema.parse(req.params);
   const dto = updateOrderSchema.parse(req.body);
-  res.json(await service.update(id, dto));
+  const canDiscount = hasUserPermission(req.user, "orders.discount");
+  res.json(await service.update(id, dto, canDiscount));
 };
 
 // Cambios de estado

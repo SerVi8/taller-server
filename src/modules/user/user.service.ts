@@ -1,6 +1,7 @@
 import bcrypt from "bcryptjs";
 import { Op, type WhereOptions } from "sequelize";
-import { User } from "../../database/models/index.js";
+import { ApiError } from "../../core/errors/ApiError.js";
+import { Role, User } from "../../database/models/index.js";
 import { buildMeta } from "../../shared/schemas/common.schema.js";
 import { omitUndefined } from "../../shared/utils/omitUndefined.js";
 import { mapUserPersistenceError, userErrors } from "./user.errors.js";
@@ -52,6 +53,8 @@ export const getById = async (id: number) => {
 };
 
 export const create = async (data: CreateUserDto) => {
+  await assertRoleExists(data.role ?? "mecanico");
+
   const existingName = await User.findOne({ where: { name: data.name } });
   if (existingName) throw userErrors.duplicateUsername();
 
@@ -79,9 +82,14 @@ export const update = async (
   const user = await User.findByPk(id);
   if (!user) throw userErrors.notFound();
 
+  if (data.role) {
+    await assertRoleExists(data.role);
+  }
+
   const losingAdmin =
     user.role === "admin" &&
-    (data.role === "mecanico" || data.active === false);
+    ((data.role !== undefined && data.role !== "admin") ||
+      data.active === false);
 
   if (losingAdmin) {
     if (id === actorId) {
@@ -124,6 +132,13 @@ export const updatePassword = async (
 export const remove = async (id: number, actorId: number) => {
   await update(id, { active: false }, actorId);
 };
+
+async function assertRoleExists(roleKey: string): Promise<void> {
+  const found = await Role.findOne({ where: { key: roleKey } });
+  if (!found) {
+    throw new ApiError(400, "INVALID_ROLE", "El rol seleccionado no existe.");
+  }
+}
 
 async function runUserOperation<T>(operation: () => Promise<T>): Promise<T> {
   try {

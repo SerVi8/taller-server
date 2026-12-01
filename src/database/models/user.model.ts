@@ -8,8 +8,8 @@ import {
 
 import { sequelize } from "../../config/database.js";
 
-export const USER_ROLES = ["admin", "mecanico"] as const;
-export type UserRole = (typeof USER_ROLES)[number];
+export const SYSTEM_USER_ROLES = ["admin", "mecanico"] as const;
+export type UserRole = string;
 
 export class User extends Model<
   InferAttributes<User>,
@@ -19,7 +19,7 @@ export class User extends Model<
   declare name: string;
   declare email: string;
   declare passwordHash: string;
-  declare role: CreationOptional< UserRole>;
+  declare role: CreationOptional<string>;
   declare active: CreationOptional<boolean>;
 
   declare readonly createdAt: CreationOptional<Date>;
@@ -32,51 +32,47 @@ export class User extends Model<
 }
 
 User.init(
-    {
-      id: {
-        type: DataTypes.INTEGER,
-        autoIncrement: true,
-        primaryKey: true,
-      },
-      name: {
-        type: DataTypes.STRING(100),
-        allowNull: false,
-      },
-
-      email: {
-        type: DataTypes.STRING(150),
-        allowNull: false,
-        unique: true,
-        validate: {
-          isEmail: true,
-        },
-        set(value: string) {
-          this.setDataValue("email", value.trim().toLowerCase());
-        },
-      },
-
-      passwordHash: {
-        type: DataTypes.STRING(255),
-        allowNull: false,
-        field: "password_hash",
-      },
-
-      role: {
-        type: DataTypes.ENUM(...USER_ROLES),
-        allowNull: false,
-        defaultValue: "mecanico",
-      },
-
-      active: {
-        type: DataTypes.BOOLEAN,
-        allowNull: false,
-        defaultValue: true,
-      },
-      createdAt: DataTypes.DATE,
-      updatedAt: DataTypes.DATE,
+  {
+    id: {
+      type: DataTypes.INTEGER,
+      autoIncrement: true,
+      primaryKey: true,
     },
-    {
-      sequelize,
-      tableName:"users",
-    }
+    name: {
+      type: DataTypes.STRING(100),
+      allowNull: false,
+    },
+    email: {
+      type: DataTypes.STRING(150),
+      allowNull: false,
+      unique: true,
+      validate: {
+        isEmail: true,
+      },
+      set(value: string) {
+        this.setDataValue("email", value.trim().toLowerCase());
+      },
+    },
+    passwordHash: {
+      type: DataTypes.STRING(255),
+      allowNull: false,
+      field: "password_hash",
+    },
+    role: {
+      type: DataTypes.STRING(50),
+      allowNull: false,
+      defaultValue: "mecanico",
+    },
+    active: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: true,
+    },
+    createdAt: DataTypes.DATE,
+    updatedAt: DataTypes.DATE,
+  },
+  {
+    sequelize,
+    tableName: "users",
+  },
 );

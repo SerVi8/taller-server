@@ -8,7 +8,7 @@ export const inventoryMessages = {
         ? `El Codigo/SKU ${sku.toUpperCase()} ya está registrada.`
         : "El Codigo/SKU ya está registrada.",
     noStock: (product: Product) =>
-      `Stock insuficiente de "${product.name}" (disponible: ${product.stock} ${product.unit})`,
+      `Stock insuficiente de "${product.name}" (disponible: ${product.stock})`,
     validation: {
       skuRequired: "El codigo es obligatorio.",
       nameRequired: "El nombre es obligatorio.",

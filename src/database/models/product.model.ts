@@ -15,7 +15,7 @@ export class Product extends Model<
   declare sku: string;
   declare name: string;
   declare description: string | null;
-  declare unit: string;
+  declare unit: string | null;
   declare costPrice: CreationOptional<number>;
   declare salePrice: CreationOptional<number>;
   declare stock: CreationOptional<number>;
@@ -51,7 +51,7 @@ Product.init(
     },
     unit: {
       type: DataTypes.STRING(20),
-      allowNull: false,
+      allowNull: true,
     },
     costPrice: {
       type: DataTypes.DECIMAL(12, 2),

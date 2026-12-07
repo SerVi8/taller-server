@@ -209,7 +209,12 @@ export const getClinicalHistory = async (idOrPlate: string) => {
         order as WorkOrder & {
           items?: Array<
             WorkOrderItem & {
-              product?: { id: number; sku: string; name: string; unit: string };
+              product?: {
+                id: number;
+                sku: string;
+                name: string;
+                unit: string | null;
+              };
             }
           >;
         }
@@ -229,7 +234,7 @@ export const getClinicalHistory = async (idOrPlate: string) => {
           productId: item.productId,
           sku: item.product?.sku ?? "PROD",
           name: item.product?.name ?? `Producto #${item.productId}`,
-          unit: item.product?.unit ?? "unid.",
+          unit: item.product?.unit || "unid.",
           timesUsed: 1,
           totalQuantity: qty,
           lastUsedAt: order.openedAt,

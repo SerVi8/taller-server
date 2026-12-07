@@ -62,7 +62,7 @@ export interface LowStockAlertRow {
   id: number;
   sku: string;
   name: string;
-  unit: string;
+  unit: string | null;
   stock: number;
   minStock: number;
   salePrice: number;
@@ -115,7 +115,7 @@ export const create = async (data: CreateProductDTO) => {
           sku: data.sku,
           name: data.name,
           description: data.description ?? null,
-          unit: data.unit,
+          unit: data.unit ?? null,
           costPrice: data.costPrice ?? 0,
           salePrice: data.salePrice ?? 0,
           minStock: data.minStock ?? 0,

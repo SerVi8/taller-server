@@ -18,11 +18,7 @@ export const createProductSchema = z.object({
     .min(2, inventoryMessages.product.validation.nameRequired)
     .max(150),
   description: optionalText(200),
-  unit: z
-    .string()
-    .trim()
-    .min(2, inventoryMessages.product.validation.unitRequired)
-    .max(20),
+  unit: optionalText(20),
   costPrice: z.number().nullish(),
   salePrice: z.number().nullish(),
   minStock: z.number().nullish(),

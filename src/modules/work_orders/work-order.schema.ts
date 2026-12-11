@@ -95,6 +95,7 @@ export const createOrderSchema = z.object({
     .min(0, workOrderMessages.validation.discountPositive)
     .optional()
     .default(0),
+  scheduledDate: z.iso.date().nullable().optional(),
   services: z.array(workOrderServiceInputSchema).default([]),
   items: z
     .array(workOrderItemInputSchema)
@@ -118,6 +119,7 @@ export const updateOrderSchema = z.object({
     .number()
     .min(0, workOrderMessages.validation.discountPositive)
     .optional(),
+  scheduledDate: z.iso.date().nullable().optional(),
 });
 
 export const statusNoteSchema = z
@@ -157,6 +159,26 @@ export const listOrdersSchema = paginationSchema
     path: ["from"],
   });
 
+export const boardQuerySchema = z.object({
+  weekStart: z.iso.date().optional(),
+});
+
+export const loadQuerySchema = z
+  .object({
+    from: z.iso.date(),
+    to: z.iso.date(),
+  })
+  .refine((d) => d.from <= d.to, {
+    message: workOrderMessages.validation.invalidDateRange,
+    path: ["from"],
+  });
+
+export const reorderBoardSchema = z.object({
+  orderId: z.number().int().positive(),
+  scheduledDate: z.iso.date().nullable(),
+  orderedIds: z.array(z.number().int().positive()),
+});
+
 export type CreateOrderDTO = z.infer<typeof createOrderSchema>;
 export type UpdateOrderDTO = z.infer<typeof updateOrderSchema>;
 export type StatusNoteDTO = z.infer<typeof statusNoteSchema>;
@@ -167,3 +189,6 @@ export type UpdateOrderServiceDTO = z.infer<typeof updateOrderServiceSchema>;
 export type CreateOrderItemDTO = z.infer<typeof workOrderItemInputSchema>;
 export type UpdateOrderItemDTO = z.infer<typeof updateOrderItemSchema>;
 export type ListOrdersQuery = z.infer<typeof listOrdersSchema>;
+export type BoardQuery = z.infer<typeof boardQuerySchema>;
+export type LoadQuery = z.infer<typeof loadQuerySchema>;
+export type ReorderBoardDTO = z.infer<typeof reorderBoardSchema>;

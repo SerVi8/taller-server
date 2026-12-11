@@ -39,6 +39,9 @@ export class WorkOrder extends Model<
   declare discount: CreationOptional<number>;
   declare total: CreationOptional<number>;
   declare openedAt: CreationOptional<Date>;
+  declare scheduledDate: CreationOptional<string | null>;
+  declare boardPosition: CreationOptional<number>;
+  declare needsReschedule: CreationOptional<boolean>;
   declare completedAt: Date | null;
   declare deliveredAt: CreationOptional<Date | null>;
 
@@ -114,6 +117,20 @@ WorkOrder.init(
       allowNull: false,
       defaultValue: DataTypes.NOW,
     },
+    scheduledDate: {
+      type: DataTypes.DATEONLY,
+      allowNull: true,
+    },
+    boardPosition: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      defaultValue: 0,
+    },
+    needsReschedule: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+    },
     completedAt: {
       type: DataTypes.DATE,
       allowNull: true,
@@ -135,6 +152,10 @@ WorkOrder.init(
         }
       },
     },
-    indexes: [{ fields: ["vehicle_id", "status"] }, { fields: ["status"] }],
+    indexes: [
+      { fields: ["vehicle_id", "status"] },
+      { fields: ["status"] },
+      { fields: ["scheduled_date", "status"] },
+    ],
   },
 );

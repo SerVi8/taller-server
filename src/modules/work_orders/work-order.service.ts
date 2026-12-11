@@ -18,12 +18,15 @@ import {
   workOrderErrors,
 } from "./work-order.errors.js";
 import type {
+  BoardQuery,
   CancelOrderDTO,
   CompleteOrderDTO,
   CreateOrderDTO,
   CreateOrderItemDTO,
   CreateOrderServiceDTO,
   ListOrdersQuery,
+  LoadQuery,
+  ReorderBoardDTO,
   StatusNoteDTO,
   UpdateOrderDTO,
   UpdateOrderItemDTO,
@@ -60,6 +63,21 @@ const ACTIVE_WORK_ORDER_STATUSES: readonly WorkOrderStatus[] = [
   "in_progress",
   "waiting_parts",
 ];
+
+const AUTO_ADVANCE_STATUSES: readonly WorkOrderStatus[] = [
+  "diagnosis",
+  "in_progress",
+];
+
+const HOLD_STATUSES: readonly WorkOrderStatus[] = [
+  "pending_approval",
+  "waiting_parts",
+];
+
+export const BOARD_LOAD_THRESHOLDS = {
+  lowMax: 3,
+  mediumMax: 6,
+} as const;
 
 const NON_EDITABLE_STATUSES: readonly WorkOrderStatus[] = [
   "completed",
@@ -240,6 +258,18 @@ export const create = async (
       }
 
       const initialStatus = data.status ?? "open";
+      const scheduledDate = data.scheduledDate ?? null;
+      const maxPosition = await WorkOrder.max<number, WorkOrder>(
+        "boardPosition",
+        {
+          where: {
+            status: { [Op.in]: [...ACTIVE_WORK_ORDER_STATUSES] },
+            scheduledDate,
+          },
+          transaction,
+        },
+      );
+      const nextPosition = Number.isFinite(maxPosition) ? maxPosition + 1 : 0;
 
       const order = await WorkOrder.create(
         {
@@ -255,6 +285,9 @@ export const create = async (
           recommendations: data.recommendations ?? null,
           discount: data.discount ?? 0,
           total: 0,
+          scheduledDate,
+          boardPosition: nextPosition,
+          needsReschedule: false,
           completedAt: null,
           deliveredAt: null,
         },
@@ -342,7 +375,11 @@ export const update = async (
           "No cuentas con permiso para modificar el descuento de la orden.",
         );
       }
-      await order.update(omitUndefined(data), { transaction });
+      const updates = omitUndefined(data);
+      if (data.scheduledDate !== undefined) {
+        Object.assign(updates, { needsReschedule: false });
+      }
+      await order.update(updates, { transaction });
       await recalculateOrderTotal(order, transaction, {
         strictDiscount: data.discount !== undefined,
       });
@@ -429,6 +466,7 @@ export const complete = async (
         status: "completed",
         mileageOut: data.mileageOut,
         completedAt: new Date(),
+        needsReschedule: false,
       },
       { transaction },
     );
@@ -462,6 +500,7 @@ export const deliver = async (
       {
         status: "delivered",
         deliveredAt: new Date(),
+        needsReschedule: false,
       },
       { transaction },
     );
@@ -518,6 +557,7 @@ export const cancel = async (
       {
         status: "cancelled",
         observations,
+        needsReschedule: false,
       },
       { transaction },
     );
@@ -728,7 +768,18 @@ async function transitionOrderStatus(params: {
     const fromStatus = order.status;
     assertValidTransition(fromStatus, params.targetStatus);
 
-    await order.update({ status: params.targetStatus }, { transaction });
+    const shouldFlagReschedule =
+      params.targetStatus === "in_progress" &&
+      HOLD_STATUSES.includes(fromStatus) &&
+      (!order.scheduledDate || order.scheduledDate < getEffectiveToday());
+
+    await order.update(
+      {
+        status: params.targetStatus,
+        ...(shouldFlagReschedule ? { needsReschedule: true } : {}),
+      },
+      { transaction },
+    );
 
     await recordStatusHistory({
       workOrderId: order.id,
@@ -832,3 +883,195 @@ const nextDay = (isoDate: string) => {
   d.setDate(d.getDate() + 1);
   return d;
 };
+
+// Tablero semanal y carga diaria
+
+export const getBoard = async ({ weekStart }: BoardQuery) => {
+  const today = formatLocalIsoDate(new Date());
+  const effectiveToday = getEffectiveToday();
+  const normalizedWeekStart = getMondayOfWeek(weekStart ?? effectiveToday);
+  const weekDates = Array.from({ length: 6 }, (_, i) =>
+    addIsoDays(normalizedWeekStart, i),
+  );
+  const weekEnd = weekDates[weekDates.length - 1]!;
+
+  const activeOrders = await WorkOrder.findAll({
+    where: {
+      status: { [Op.in]: [...ACTIVE_WORK_ORDER_STATUSES] },
+    },
+    include: [
+      {
+        association: "client",
+        attributes: ["id", "name", "phone", "email"],
+        required: true,
+      },
+      {
+        association: "vehicle",
+        attributes: ["id", "plate", "model", "year", "color"],
+        required: true,
+      },
+      {
+        association: "services",
+        attributes: ["id", "title", "description", "price", "complete"],
+      },
+    ],
+    order: [
+      ["boardPosition", "ASC"],
+      ["id", "ASC"],
+      [{ model: WorkOrderService, as: "services" }, "id", "ASC"],
+    ],
+  });
+
+  const dayMap = new Map<string, WorkOrder[]>();
+  for (const date of weekDates) {
+    dayMap.set(date, []);
+  }
+  const unscheduled: WorkOrder[] = [];
+
+  for (const order of activeOrders) {
+    const effectiveDate = resolveEffectiveDate(order, effectiveToday);
+    if (!effectiveDate) {
+      unscheduled.push(order);
+      continue;
+    }
+
+    if (order.needsReschedule && effectiveDate < normalizedWeekStart) {
+      unscheduled.push(order);
+      continue;
+    }
+
+    const bucket = dayMap.get(effectiveDate);
+    if (bucket) {
+      bucket.push(order);
+    }
+  }
+
+  return {
+    weekStart: normalizedWeekStart,
+    weekEnd,
+    today,
+    effectiveToday,
+    thresholds: BOARD_LOAD_THRESHOLDS,
+    days: weekDates.map((date) => ({
+      date,
+      orders: dayMap.get(date) ?? [],
+    })),
+    unscheduled,
+  };
+};
+
+export const getLoad = async ({ from, to }: LoadQuery) => {
+  const effectiveToday = getEffectiveToday();
+
+  const activeOrders = await WorkOrder.findAll({
+    where: {
+      status: { [Op.in]: [...ACTIVE_WORK_ORDER_STATUSES] },
+      scheduledDate: { [Op.ne]: null },
+    },
+    attributes: ["id", "status", "scheduledDate", "needsReschedule"],
+  });
+
+  const counts: Record<string, number> = {};
+
+  for (const order of activeOrders) {
+    const effectiveDate = resolveEffectiveDate(order, effectiveToday);
+    if (!effectiveDate) continue;
+    if (effectiveDate < from || effectiveDate > to) continue;
+    counts[effectiveDate] = (counts[effectiveDate] ?? 0) + 1;
+  }
+
+  return {
+    counts,
+    thresholds: BOARD_LOAD_THRESHOLDS,
+  };
+};
+
+export const reorderBoard = async ({
+  orderId,
+  scheduledDate,
+  orderedIds,
+}: ReorderBoardDTO) => {
+  await runWorkOrderTransaction(() =>
+    sequelize.transaction(async (transaction) => {
+      const order = await getEditableOrder(orderId, transaction);
+
+      await order.update(
+        {
+          scheduledDate,
+          needsReschedule: false,
+        },
+        { transaction },
+      );
+
+      const uniqueIds = Array.from(new Set(orderedIds));
+      if (!uniqueIds.includes(orderId)) {
+        uniqueIds.push(orderId);
+      }
+
+      for (let index = 0; index < uniqueIds.length; index++) {
+        const targetId = uniqueIds[index]!;
+        await WorkOrder.update(
+          { boardPosition: index },
+          {
+            where: {
+              id: targetId,
+              status: { [Op.in]: [...ACTIVE_WORK_ORDER_STATUSES] },
+            },
+            transaction,
+          },
+        );
+      }
+    }),
+  );
+
+  return { ok: true };
+};
+
+function resolveEffectiveDate(
+  order: Pick<WorkOrder, "status" | "scheduledDate" | "needsReschedule">,
+  effectiveToday: string,
+): string | null {
+  if (!order.scheduledDate) return null;
+  if (order.needsReschedule) return order.scheduledDate;
+  if (
+    AUTO_ADVANCE_STATUSES.includes(order.status) &&
+    order.scheduledDate < effectiveToday
+  ) {
+    return effectiveToday;
+  }
+  return order.scheduledDate;
+}
+
+function formatLocalIsoDate(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function parseIsoDate(isoDate: string): Date {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  return new Date(y!, m! - 1, d!);
+}
+
+function addIsoDays(isoDate: string, days: number): string {
+  const date = parseIsoDate(isoDate);
+  date.setDate(date.getDate() + days);
+  return formatLocalIsoDate(date);
+}
+
+function getEffectiveToday(): string {
+  const now = new Date();
+  if (now.getDay() === 0) {
+    now.setDate(now.getDate() + 1);
+  }
+  return formatLocalIsoDate(now);
+}
+
+function getMondayOfWeek(isoDate: string): string {
+  const date = parseIsoDate(isoDate);
+  const day = date.getDay(); // 0=Sun, 1=Mon, ..., 6=Sat
+  const diff = day === 0 ? -6 : 1 - day;
+  date.setDate(date.getDate() + diff);
+  return formatLocalIsoDate(date);
+}

@@ -2,12 +2,15 @@ import type { Request, Response } from "express";
 import { hasUserPermission } from "../../core/middleware/permission.middleware.js";
 import { idParamSchema } from "../../shared/schemas/common.schema.js";
 import {
+  boardQuerySchema,
   cancelOrderSchema,
   completeOrderSchema,
   createOrderSchema,
   itemParamsSchema,
   listOrdersSchema,
+  loadQuerySchema,
   orderIdOrCodeParamSchema,
+  reorderBoardSchema,
   serviceParamsSchema,
   statusNoteSchema,
   updateOrderItemSchema,
@@ -20,6 +23,19 @@ import * as service from "./work-order.service.js";
 
 export const list = async (req: Request, res: Response) => {
   res.json(await service.list(listOrdersSchema.parse(req.query)));
+};
+
+export const getBoard = async (req: Request, res: Response) => {
+  res.json(await service.getBoard(boardQuerySchema.parse(req.query)));
+};
+
+export const getLoad = async (req: Request, res: Response) => {
+  res.json(await service.getLoad(loadQuerySchema.parse(req.query)));
+};
+
+export const reorderBoard = async (req: Request, res: Response) => {
+  const dto = reorderBoardSchema.parse(req.body);
+  res.json(await service.reorderBoard(dto));
 };
 
 export const getById = async (req: Request, res: Response) => {

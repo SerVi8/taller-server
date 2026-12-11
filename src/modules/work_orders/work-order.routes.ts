@@ -8,6 +8,13 @@ export const workOrderRouter = Router();
 workOrderRouter.use(requireAuth);
 
 workOrderRouter.get("/", requirePermission("orders.view"), ctrl.list);
+workOrderRouter.get("/board", requirePermission("orders.view"), ctrl.getBoard);
+workOrderRouter.get("/load", requirePermission("orders.view"), ctrl.getLoad);
+workOrderRouter.patch(
+  "/board/reorder",
+  requirePermission("orders.manage"),
+  ctrl.reorderBoard,
+);
 workOrderRouter.post("/", requirePermission("orders.manage"), ctrl.create);
 workOrderRouter.get("/:id", requirePermission("orders.view"), ctrl.getById);
 workOrderRouter.patch("/:id", requirePermission("orders.manage"), ctrl.update);
